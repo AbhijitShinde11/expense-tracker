@@ -105,7 +105,48 @@ def logout():
 
 @app.route("/profile")
 def profile():
-    return "Profile page — coming in Step 4"
+    if session.get("user_id") is None:
+        return redirect(url_for("login"))
+
+    # Step 4: UI layout only, with hardcoded data — real queries land in Step 5.
+    user = {
+        "initials": "DU",
+        "name": "Demo User",
+        "email": "demo@spendly.com",
+        "member_since": "12 Jan 2025",
+    }
+
+    stats = {
+        "total_spent": "₹18,240.00",
+        "transaction_count": 34,
+        "top_category": "Food",
+    }
+
+    transactions = [
+        {"date": "29 Jun 2026", "description": "Groceries at supermarket", "category": "Food", "amount": "₹1,200.50"},
+        {"date": "27 Jun 2026", "description": "Uber ride to work", "category": "Transport", "amount": "₹245.00"},
+        {"date": "25 Jun 2026", "description": "Electricity bill", "category": "Bills", "amount": "₹1,890.00"},
+        {"date": "22 Jun 2026", "description": "Movie tickets", "category": "Entertainment", "amount": "₹650.00"},
+        {"date": "20 Jun 2026", "description": "Pharmacy purchase", "category": "Health", "amount": "₹340.00"},
+    ]
+
+    category_breakdown = [
+        {"category": "Food", "total": "₹6,420.00"},
+        {"category": "Bills", "total": "₹4,180.00"},
+        {"category": "Shopping", "total": "₹3,050.00"},
+        {"category": "Transport", "total": "₹2,210.00"},
+        {"category": "Entertainment", "total": "₹1,340.00"},
+        {"category": "Health", "total": "₹690.00"},
+        {"category": "Other", "total": "₹350.00"},
+    ]
+
+    return render_template(
+        "profile.html",
+        user=user,
+        stats=stats,
+        transactions=transactions,
+        category_breakdown=category_breakdown,
+    )
 
 
 @app.route("/expenses/add")

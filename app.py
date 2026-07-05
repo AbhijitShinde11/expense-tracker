@@ -1,4 +1,6 @@
-from flask import Flask, redirect, render_template, request, session, url_for
+from datetime import date, datetime
+
+from flask import Flask, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database.db import get_db, init_db, seed_db
@@ -109,6 +111,55 @@ def logout():
     return redirect(url_for("landing"))
 
 
+def parse_date_range(args):
+    """Read/validate date_from and date_to from request.args.
+
+    Returns (date_from, date_to) as ISO strings, or (None, None) if either
+    param is absent, malformed, or the range is backwards. Flashes a
+    user-visible message only for malformed/backwards input — not for the
+    plain "no filter applied" case of both params being absent.
+    """
+    raw_from = args.get("date_from")
+    raw_to = args.get("date_to")
+
+    if not raw_from and not raw_to:
+        return None, None
+
+    if not raw_from or not raw_to:
+        flash("Please provide both a start and end date.")
+        return None, None
+
+    try:
+        parsed_from = datetime.strptime(raw_from, "%Y-%m-%d").date()
+        parsed_to = datetime.strptime(raw_to, "%Y-%m-%d").date()
+    except ValueError:
+        flash("Enter valid dates in YYYY-MM-DD format.")
+        return None, None
+
+    if parsed_from > parsed_to:
+        flash("Start date must be before end date.")
+        return None, None
+
+    return raw_from, raw_to
+
+
+def months_back(today, n):
+    """First day of the month n months before today, wrapping across years."""
+    m = today.month - n
+    y = today.year + (m - 1) // 12
+    m = (m - 1) % 12 + 1
+    return today.replace(year=y, month=m, day=1)
+
+
+def compute_date_presets():
+    today = date.today()
+    return {
+        "this_month": (today.replace(day=1).isoformat(), today.isoformat()),
+        "last_3_months": (months_back(today, 2).isoformat(), today.isoformat()),
+        "last_6_months": (months_back(today, 5).isoformat(), today.isoformat()),
+    }
+
+
 @app.route("/profile")
 def profile():
     user_id = session.get("user_id")
@@ -122,9 +173,12 @@ def profile():
 
     user["initials"] = "".join(part[0] for part in user["name"].split()[:2]).upper()
 
-    stats = queries.get_summary_stats(user_id)
-    transactions = queries.get_recent_transactions(user_id)
-    category_breakdown = queries.get_category_breakdown(user_id)
+    date_from, date_to = parse_date_range(request.args)
+    presets = compute_date_presets()
+
+    stats = queries.get_summary_stats(user_id, date_from=date_from, date_to=date_to)
+    transactions = queries.get_recent_transactions(user_id, date_from=date_from, date_to=date_to)
+    category_breakdown = queries.get_category_breakdown(user_id, date_from=date_from, date_to=date_to)
 
     return render_template(
         "profile.html",
@@ -132,6 +186,9 @@ def profile():
         stats=stats,
         transactions=transactions,
         category_breakdown=category_breakdown,
+        presets=presets,
+        active_from=date_from,
+        active_to=date_to,
     )
 
 

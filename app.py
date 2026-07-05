@@ -1,9 +1,10 @@
+import math
 from datetime import date, datetime
 
 from flask import Flask, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from database.db import get_db, init_db, seed_db
+from database.db import CATEGORIES, get_db, init_db, seed_db
 from database import queries
 
 app = Flask(__name__)
@@ -192,9 +193,59 @@ def profile():
     )
 
 
-@app.route("/expenses/add")
+def validate_expense_form(form):
+    """Validate submitted add-expense fields; return an error message, or None if valid."""
+    if not form["amount"]:
+        return "Amount is required"
+    try:
+        amount = float(form["amount"])
+    except ValueError:
+        return "Amount must be a number"
+    if not math.isfinite(amount) or amount <= 0:
+        return "Amount must be greater than 0"
+
+    if form["category"] not in CATEGORIES:
+        return "Please select a valid category"
+
+    if not form["date"]:
+        return "Date is required"
+    try:
+        datetime.strptime(form["date"], "%Y-%m-%d")
+    except ValueError:
+        return "Enter a valid date in YYYY-MM-DD format"
+
+    return None
+
+
+@app.route("/expenses/add", methods=["GET", "POST"])
 def add_expense():
-    return "Add expense — coming in Step 7"
+    user_id = session.get("user_id")
+    if user_id is None:
+        return redirect(url_for("login"))
+
+    context = {"categories": CATEGORIES, "today": date.today().isoformat()}
+
+    if request.method == "GET":
+        return render_template("add_expense.html", **context)
+
+    form = {
+        "amount": request.form.get("amount", "").strip(),
+        "category": request.form.get("category", "").strip(),
+        "date": request.form.get("date", "").strip(),
+        "description": request.form.get("description", "").strip(),
+    }
+
+    error = validate_expense_form(form)
+    if error is not None:
+        return render_template("add_expense.html", **context, form=form, error=error)
+
+    description = form["description"] or None
+
+    queries.insert_expense(
+        user_id, float(form["amount"]), form["category"], form["date"], description
+    )
+
+    return redirect(url_for("profile"))
 
 
 @app.route("/expenses/<int:id>/edit")

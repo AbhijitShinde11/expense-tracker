@@ -717,6 +717,10 @@ a { color: inherit; text-decoration: none; }
     margin-bottom: 1.5rem;
 }
 
+.profile-header-cta {
+    margin-left: auto;
+}
+
 .profile-avatar {
     display: flex;
     align-items: center;

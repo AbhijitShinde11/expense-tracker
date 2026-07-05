@@ -33,23 +33,31 @@ def get_user_by_id(user_id):
     }
 
 
-def get_summary_stats(user_id):
+def _date_range_clause(user_id, date_from, date_to):
+    """Build the shared 'WHERE user_id = ? [AND date BETWEEN ? AND ?]' clause and params."""
+    if date_from is not None and date_to is not None:
+        return "WHERE user_id = ? AND date BETWEEN ? AND ?", (user_id, date_from, date_to)
+    return "WHERE user_id = ?", (user_id,)
+
+
+def get_summary_stats(user_id, date_from=None, date_to=None):
     """Return {'total_spent', 'transaction_count', 'top_category'}."""
+    where, params = _date_range_clause(user_id, date_from, date_to)
     conn = get_db()
     try:
         totals = conn.execute(
-            "SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count "
-            "FROM expenses WHERE user_id = ?",
-            (user_id,),
+            f"SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count "
+            f"FROM expenses {where}",
+            params,
         ).fetchone()
 
         top = conn.execute(
-            "SELECT category, SUM(amount) AS category_total "
-            "FROM expenses WHERE user_id = ? "
-            "GROUP BY category "
-            "ORDER BY category_total DESC, category ASC "
-            "LIMIT 1",
-            (user_id,),
+            f"SELECT category, SUM(amount) AS category_total "
+            f"FROM expenses {where} "
+            f"GROUP BY category "
+            f"ORDER BY category_total DESC, category ASC "
+            f"LIMIT 1",
+            params,
         ).fetchone()
     finally:
         conn.close()
@@ -61,16 +69,17 @@ def get_summary_stats(user_id):
     }
 
 
-def get_recent_transactions(user_id, limit=10):
+def get_recent_transactions(user_id, limit=10, date_from=None, date_to=None):
     """Return a list of {'date', 'description', 'category', 'amount'}, newest-first."""
+    where, params = _date_range_clause(user_id, date_from, date_to)
     conn = get_db()
     try:
         rows = conn.execute(
-            "SELECT date, description, category, amount "
-            "FROM expenses WHERE user_id = ? "
-            "ORDER BY date DESC, id DESC "
-            "LIMIT ?",
-            (user_id, limit),
+            f"SELECT date, description, category, amount "
+            f"FROM expenses {where} "
+            f"ORDER BY date DESC, id DESC "
+            f"LIMIT ?",
+            (*params, limit),
         ).fetchall()
     finally:
         conn.close()
@@ -86,20 +95,21 @@ def get_recent_transactions(user_id, limit=10):
     ]
 
 
-def get_category_breakdown(user_id):
+def get_category_breakdown(user_id, date_from=None, date_to=None):
     """Return a list of {'name', 'amount', 'pct'} ordered by amount desc.
 
     pct values are integers that always sum to exactly 100 — any rounding
     remainder is absorbed by the largest category.
     """
+    where, params = _date_range_clause(user_id, date_from, date_to)
     conn = get_db()
     try:
         rows = conn.execute(
-            "SELECT category, SUM(amount) AS category_total "
-            "FROM expenses WHERE user_id = ? "
-            "GROUP BY category "
-            "ORDER BY category_total DESC, category ASC",
-            (user_id,),
+            f"SELECT category, SUM(amount) AS category_total "
+            f"FROM expenses {where} "
+            f"GROUP BY category "
+            f"ORDER BY category_total DESC, category ASC",
+            params,
         ).fetchall()
     finally:
         conn.close()

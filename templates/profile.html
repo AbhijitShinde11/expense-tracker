@@ -16,6 +16,25 @@
             </div>
         </div>
 
+        <div class="profile-filter-panel">
+            {# each preset link is highlighted by comparing the active (from, to) tuple to its own #}
+            <div class="profile-filter-presets">
+                <a href="{{ url_for('profile', date_from=presets.this_month[0], date_to=presets.this_month[1]) }}"
+                   class="{{ 'btn-primary' if (active_from, active_to) == presets.this_month else 'btn-ghost' }}">This Month</a>
+                <a href="{{ url_for('profile', date_from=presets.last_3_months[0], date_to=presets.last_3_months[1]) }}"
+                   class="{{ 'btn-primary' if (active_from, active_to) == presets.last_3_months else 'btn-ghost' }}">Last 3 Months</a>
+                <a href="{{ url_for('profile', date_from=presets.last_6_months[0], date_to=presets.last_6_months[1]) }}"
+                   class="{{ 'btn-primary' if (active_from, active_to) == presets.last_6_months else 'btn-ghost' }}">Last 6 Months</a>
+                <a href="{{ url_for('profile') }}"
+                   class="{{ 'btn-primary' if not active_from and not active_to else 'btn-ghost' }}">All Time</a>
+            </div>
+            <form class="profile-filter-form" method="get" action="{{ url_for('profile') }}">
+                <input type="date" name="date_from" value="{{ active_from or '' }}">
+                <input type="date" name="date_to" value="{{ active_to or '' }}">
+                <button type="submit" class="btn-primary">Apply</button>
+            </form>
+        </div>
+
         <div class="profile-stats">
             <div class="profile-stat-card">
                 <div class="profile-stat-label">Total spent</div>
@@ -76,7 +95,9 @@
                 {% endfor %}
             </ul>
             {% else %}
-            <p class="profile-empty-state">No expenses recorded yet.</p>
+            <p class="profile-empty-state">
+                {% if active_from and active_to %}No expenses in this range.{% else %}No expenses recorded yet.{% endif %}
+            </p>
             {% endif %}
         </div>
 

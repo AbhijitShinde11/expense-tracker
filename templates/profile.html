@@ -19,7 +19,7 @@
         <div class="profile-stats">
             <div class="profile-stat-card">
                 <div class="profile-stat-label">Total spent</div>
-                <div class="profile-stat-value">{{ stats.total_spent }}</div>
+                <div class="profile-stat-value">{{ stats.total_spent|inr }}</div>
             </div>
             <div class="profile-stat-card">
                 <div class="profile-stat-label">Transactions</div>
@@ -52,7 +52,7 @@
                                 {{ transaction.category }}
                             </span>
                         </td>
-                        <td class="transaction-amount">{{ transaction.amount }}</td>
+                        <td class="transaction-amount">{{ transaction.amount|inr }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -61,16 +61,23 @@
 
         <div class="profile-panel">
             <h2 class="profile-panel-title">Category breakdown</h2>
+            {% if category_breakdown %}
             <ul class="category-breakdown-list">
                 {% for entry in category_breakdown %}
                 <li class="category-breakdown-row">
-                    <span class="category-badge category-badge--{{ entry.category|lower }}">
-                        {{ entry.category }}
+                    <span class="category-badge category-badge--{{ entry.name|lower }}">
+                        {{ entry.name }}
                     </span>
-                    <span class="category-breakdown-total">{{ entry.total }}</span>
+                    <div class="category-breakdown-amounts">
+                        <span class="category-breakdown-pct">{{ entry.pct }}%</span>
+                        <span class="category-breakdown-total">{{ entry.amount|inr }}</span>
+                    </div>
                 </li>
                 {% endfor %}
             </ul>
+            {% else %}
+            <p class="profile-empty-state">No expenses recorded yet.</p>
+            {% endif %}
         </div>
 
     </div>

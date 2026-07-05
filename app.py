@@ -2,10 +2,16 @@ from flask import Flask, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database.db import get_db, init_db, seed_db
+from database import queries
 
 app = Flask(__name__)
 # NOTE: hardcoded for this learning project; a real app would load this from an environment variable.
 app.secret_key = "dev-secret-key-change-in-production"
+
+
+@app.template_filter("inr")
+def format_inr(value):
+    return f"₹{value:,.2f}"
 
 
 # ------------------------------------------------------------------ #
@@ -105,40 +111,20 @@ def logout():
 
 @app.route("/profile")
 def profile():
-    if session.get("user_id") is None:
+    user_id = session.get("user_id")
+    if user_id is None:
         return redirect(url_for("login"))
 
-    # Step 4: UI layout only, with hardcoded data — real queries land in Step 5.
-    user = {
-        "initials": "DU",
-        "name": "Demo User",
-        "email": "demo@spendly.com",
-        "member_since": "12 Jan 2025",
-    }
+    user = queries.get_user_by_id(user_id)
+    if user is None:
+        session.clear()
+        return redirect(url_for("login"))
 
-    stats = {
-        "total_spent": "₹18,240.00",
-        "transaction_count": 34,
-        "top_category": "Food",
-    }
+    user["initials"] = "".join(part[0] for part in user["name"].split()[:2]).upper()
 
-    transactions = [
-        {"date": "29 Jun 2026", "description": "Groceries at supermarket", "category": "Food", "amount": "₹1,200.50"},
-        {"date": "27 Jun 2026", "description": "Uber ride to work", "category": "Transport", "amount": "₹245.00"},
-        {"date": "25 Jun 2026", "description": "Electricity bill", "category": "Bills", "amount": "₹1,890.00"},
-        {"date": "22 Jun 2026", "description": "Movie tickets", "category": "Entertainment", "amount": "₹650.00"},
-        {"date": "20 Jun 2026", "description": "Pharmacy purchase", "category": "Health", "amount": "₹340.00"},
-    ]
-
-    category_breakdown = [
-        {"category": "Food", "total": "₹6,420.00"},
-        {"category": "Bills", "total": "₹4,180.00"},
-        {"category": "Shopping", "total": "₹3,050.00"},
-        {"category": "Transport", "total": "₹2,210.00"},
-        {"category": "Entertainment", "total": "₹1,340.00"},
-        {"category": "Health", "total": "₹690.00"},
-        {"category": "Other", "total": "₹350.00"},
-    ]
+    stats = queries.get_summary_stats(user_id)
+    transactions = queries.get_recent_transactions(user_id)
+    category_breakdown = queries.get_category_breakdown(user_id)
 
     return render_template(
         "profile.html",

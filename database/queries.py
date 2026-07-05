@@ -1,0 +1,125 @@
+"""
+Query helpers for Spendly.
+
+Pure functions only — no Flask imports. Each function opens its own
+connection via get_db() and closes it before returning, matching the
+try/finally pattern already used in app.py's register()/login() views.
+"""
+
+from datetime import datetime
+
+from database.db import get_db
+
+
+def get_user_by_id(user_id):
+    """Return {'name', 'email', 'member_since'} for a user, or None."""
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT name, email, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if row is None:
+        return None
+
+    created_at = datetime.strptime(row["created_at"], "%Y-%m-%d %H:%M:%S")
+    return {
+        "name": row["name"],
+        "email": row["email"],
+        "member_since": created_at.strftime("%B %Y"),
+    }
+
+
+def get_summary_stats(user_id):
+    """Return {'total_spent', 'transaction_count', 'top_category'}."""
+    conn = get_db()
+    try:
+        totals = conn.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count "
+            "FROM expenses WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+
+        top = conn.execute(
+            "SELECT category, SUM(amount) AS category_total "
+            "FROM expenses WHERE user_id = ? "
+            "GROUP BY category "
+            "ORDER BY category_total DESC, category ASC "
+            "LIMIT 1",
+            (user_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    return {
+        "total_spent": totals["total"],
+        "transaction_count": totals["count"],
+        "top_category": top["category"] if top is not None else "—",
+    }
+
+
+def get_recent_transactions(user_id, limit=10):
+    """Return a list of {'date', 'description', 'category', 'amount'}, newest-first."""
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT date, description, category, amount "
+            "FROM expenses WHERE user_id = ? "
+            "ORDER BY date DESC, id DESC "
+            "LIMIT ?",
+            (user_id, limit),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    return [
+        {
+            "date": row["date"],
+            "description": row["description"],
+            "category": row["category"],
+            "amount": row["amount"],
+        }
+        for row in rows
+    ]
+
+
+def get_category_breakdown(user_id):
+    """Return a list of {'name', 'amount', 'pct'} ordered by amount desc.
+
+    pct values are integers that always sum to exactly 100 — any rounding
+    remainder is absorbed by the largest category.
+    """
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT category, SUM(amount) AS category_total "
+            "FROM expenses WHERE user_id = ? "
+            "GROUP BY category "
+            "ORDER BY category_total DESC, category ASC",
+            (user_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    if not rows:
+        return []
+
+    total = sum(row["category_total"] for row in rows)
+
+    breakdown = [
+        {
+            "name": row["category"],
+            "amount": row["category_total"],
+            "pct": round(row["category_total"] / total * 100),
+        }
+        for row in rows
+    ]
+
+    remainder = 100 - sum(entry["pct"] for entry in breakdown)
+    if remainder != 0:
+        breakdown[0]["pct"] += remainder
+
+    return breakdown

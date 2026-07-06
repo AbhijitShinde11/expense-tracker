@@ -70,12 +70,12 @@ def get_summary_stats(user_id, date_from=None, date_to=None):
 
 
 def get_recent_transactions(user_id, limit=10, date_from=None, date_to=None):
-    """Return a list of {'date', 'description', 'category', 'amount'}, newest-first."""
+    """Return a list of {'id', 'date', 'description', 'category', 'amount'}, newest-first."""
     where, params = _date_range_clause(user_id, date_from, date_to)
     conn = get_db()
     try:
         rows = conn.execute(
-            f"SELECT date, description, category, amount "
+            f"SELECT id, date, description, category, amount "
             f"FROM expenses {where} "
             f"ORDER BY date DESC, id DESC "
             f"LIMIT ?",
@@ -86,6 +86,7 @@ def get_recent_transactions(user_id, limit=10, date_from=None, date_to=None):
 
     return [
         {
+            "id": row["id"],
             "date": row["date"],
             "description": row["description"],
             "category": row["category"],
@@ -148,3 +149,42 @@ def insert_expense(user_id, amount, category, date, description):
     finally:
         conn.close()
     return cursor.lastrowid
+
+
+def get_expense_by_id(expense_id, user_id):
+    """Return {'id', 'amount', 'category', 'date', 'description'} for the row
+    owned by user_id, or None if it doesn't exist or belongs to someone else."""
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT id, amount, category, date, description "
+            "FROM expenses WHERE id = ? AND user_id = ?",
+            (expense_id, user_id),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if row is None:
+        return None
+
+    return {
+        "id": row["id"],
+        "amount": row["amount"],
+        "category": row["category"],
+        "date": row["date"],
+        "description": row["description"],
+    }
+
+
+def update_expense(expense_id, user_id, amount, category, date, description):
+    """Update an expense row scoped to the owning user; a foreign id matches no rows."""
+    conn = get_db()
+    try:
+        conn.execute(
+            "UPDATE expenses SET amount = ?, category = ?, date = ?, description = ? "
+            "WHERE id = ? AND user_id = ?",
+            (amount, category, date, description, expense_id, user_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()

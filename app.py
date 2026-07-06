@@ -1,7 +1,7 @@
 import math
 from datetime import date, datetime
 
-from flask import Flask, flash, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database.db import CATEGORIES, get_db, init_db, seed_db
@@ -248,9 +248,39 @@ def add_expense():
     return redirect(url_for("profile"))
 
 
-@app.route("/expenses/<int:id>/edit")
+@app.route("/expenses/<int:id>/edit", methods=["GET", "POST"])
 def edit_expense(id):
-    return "Edit expense — coming in Step 8"
+    user_id = session.get("user_id")
+    if user_id is None:
+        return redirect(url_for("login"))
+
+    expense = queries.get_expense_by_id(id, user_id)
+    if expense is None:
+        abort(404)
+
+    context = {"categories": CATEGORIES, "expense": expense}
+
+    if request.method == "GET":
+        return render_template("edit_expense.html", **context)
+
+    form = {
+        "amount": request.form.get("amount", "").strip(),
+        "category": request.form.get("category", "").strip(),
+        "date": request.form.get("date", "").strip(),
+        "description": request.form.get("description", "").strip(),
+    }
+
+    error = validate_expense_form(form)
+    if error is not None:
+        return render_template("edit_expense.html", **context, form=form, error=error)
+
+    description = form["description"] or None
+
+    queries.update_expense(
+        id, user_id, float(form["amount"]), form["category"], form["date"], description
+    )
+
+    return redirect(url_for("profile"))
 
 
 @app.route("/expenses/<int:id>/delete")
